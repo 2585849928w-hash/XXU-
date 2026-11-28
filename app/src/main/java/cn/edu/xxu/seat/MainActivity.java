@@ -38,7 +38,7 @@ public final class MainActivity extends Activity {
     user = new EditText(this); pass = new EditText(this); pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
     user.setText(getIntent().getStringExtra("username")); pass.setText(getIntent().getStringExtra("password")); rememberPassword=getIntent().getBooleanExtra("remember",rememberLogin(this));
     floor = field(box, "楼层（例如：七楼）"); seats = field(box, "座位号（优先顺序，用英文逗号分隔）");
-    day = field(box, "预约日期 YYYY-M-D（留空＝明天）"); time = field(box, "开抢时间 HH:MM:SS（留空＝立即）");
+    day = field(box, "预约日期 YYYY-M-D（留空＝开抢当天）"); time = field(box, "开抢时间 HH:MM:SS（留空＝立即）");
     Button account = new Button(this); account.setText("切换账号"); box.addView(account);
     Button map = new Button(this); map.setText("查看七楼北座位图"); box.addView(map);
     run = new Button(this); run.setText("开始"); box.addView(run);
@@ -65,11 +65,11 @@ public final class MainActivity extends Activity {
   }
   private void holdWakeLock() { PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE); wakeLock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"xxu:grab"); wakeLock.acquire(10*60*1000L); }
   private void releaseWakeLock() { if(wakeLock!=null&&wakeLock.isHeld()) wakeLock.release(); }
-  private String bookingDay() throws Exception { String v=day.getText().toString().trim(); if(!v.isEmpty()) return v; Calendar c=Calendar.getInstance();c.add(Calendar.DATE,1);return c.get(Calendar.YEAR)+"-"+(c.get(Calendar.MONTH)+1)+"-"+c.get(Calendar.DATE); }
+  private String bookingDay(Calendar target) { String v=day.getText().toString().trim(); if(!v.isEmpty()) return v; Calendar c=target!=null?(Calendar)target.clone():Calendar.getInstance();return c.get(Calendar.YEAR)+"-"+(c.get(Calendar.MONTH)+1)+"-"+c.get(Calendar.DATE); }
   private Calendar targetTime() throws Exception { String v=time.getText().toString().trim(); if(v.isEmpty())return null; String[] a=v.split(":"); if(a.length<2||a.length>3) throw new Exception("时间格式应为 HH:MM 或 HH:MM:SS"); Calendar target=Calendar.getInstance();target.set(Calendar.HOUR_OF_DAY,Integer.parseInt(a[0]));target.set(Calendar.MINUTE,Integer.parseInt(a[1]));target.set(Calendar.SECOND,a.length==3?Integer.parseInt(a[2]):0);target.set(Calendar.MILLISECOND,0);if(target.before(Calendar.getInstance()))target.add(Calendar.DATE,1);return target; }
   private void waitUntil(Calendar target, String label) throws Exception { while(target.getTimeInMillis()>System.currentTimeMillis()) Thread.sleep(Math.min(1000,target.getTimeInMillis()-System.currentTimeMillis())); say(label); }
   private void runGrab(String u,String p,String floorName,String wanted) throws Exception {
-    String day=bookingDay(); Calendar target=targetTime(); if(target!=null){Calendar loginAt=(Calendar)target.clone();loginAt.add(Calendar.MINUTE,-2);holdWakeLock();if(loginAt.getTimeInMillis()>System.currentTimeMillis()){say("将在 "+new SimpleDateFormat("HH:mm:ss",Locale.CHINA).format(loginAt.getTime())+" 登录，并在 "+new SimpleDateFormat("HH:mm:ss",Locale.CHINA).format(target.getTime())+" 提交；请保持 App 打开。");waitUntil(loginAt,"开始提前登录…");}} say("正在登录…"); Client c=new Client(); c.login(u,p); say("登录成功，正在读取座位…");
+    Calendar target=targetTime(); String day=bookingDay(target); if(target!=null){Calendar loginAt=(Calendar)target.clone();loginAt.add(Calendar.MINUTE,-2);holdWakeLock();if(loginAt.getTimeInMillis()>System.currentTimeMillis()){say("将在 "+new SimpleDateFormat("HH:mm:ss",Locale.CHINA).format(loginAt.getTime())+" 登录，并在 "+new SimpleDateFormat("HH:mm:ss",Locale.CHINA).format(target.getTime())+" 提交；请保持 App 打开。");waitUntil(loginAt,"开始提前登录…");}} say("正在登录…"); Client c=new Client(); c.login(u,p); say("登录成功，正在读取座位…");
     JSONArray floors=c.getArray(BASE+"/api.php/v3areas/1", "data.list.childArea"); JSONObject fl=null; for(int i=0;i<floors.length();i++){JSONObject x=floors.getJSONObject(i);if(floorName.equals(x.optString("name"))){fl=x;break;}} if(fl==null)throw new Exception("未找到楼层："+floorName);
     int floorId=fl.getInt("id"); if(target!=null&&target.getTimeInMillis()>System.currentTimeMillis())waitUntil(target,"开抢时间已到，正在刷新预约时段与座位…"); String segment=c.segment(floorId,day); JSONArray areas=c.getArray(BASE+"/api.php/v3areas/"+floorId,"data.list.childArea"); if(areas.length()==0){areas=new JSONArray();areas.put(fl);}
     String[] choices=wanted.split(","); ArrayList<Target> targets=new ArrayList<>();
